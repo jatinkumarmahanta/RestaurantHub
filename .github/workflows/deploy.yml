@@ -64,11 +64,11 @@ jobs:
         with:
           name: restaurant-linux
       - name: Validate Azure deployment configuration
-        env:
-          AZURE_CLIENT_ID: ${{ vars.19848b52-5775-460b-a2af-03410ad2e772 }}
-          AZURE_TENANT_ID: ${{ vars.379f9525-1b18-4ed6-b644-71d3e0838170 }}
-          AZURE_SUBSCRIPTION_ID: ${{ vars.5435aea5-72d9-4878-8164-cf4387087e53 }}
-          AZURE_WEBAPP_NAME: ${{ vars.Resturant-Hub }}
+       env:
+  AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+  AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  AZURE_WEBAPP_NAME: ${{ vars.AZURE_WEBAPP_NAME }}
         run: |
           set -eu
           missing=()
