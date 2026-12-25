@@ -64,11 +64,11 @@ jobs:
         with:
           name: restaurant-linux
       - name: Validate Azure deployment configuration
-       env:
-  AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
-  AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
-  AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-  AZURE_WEBAPP_NAME: ${{ vars.AZURE_WEBAPP_NAME }}
+        env:
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_WEBAPP_NAME: ${{ vars.AZURE_WEBAPP_NAME }}
         run: |
           set -eu
           missing=()
@@ -87,6 +87,34 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Configure App Service startup and verify settings
+        env:
+          AZURE_WEBAPP_NAME: ${{ vars.AZURE_WEBAPP_NAME }}
+        run: |
+          set -euo pipefail
+          resource_group="${AZURE_WEBAPP_NAME}-rg"
+          az webapp config set \
+            --resource-group "$resource_group" \
+            --name "$AZURE_WEBAPP_NAME" \
+            --startup-file 'cd /home/site/wwwroot && chmod +x RestaurantHub.API && ./RestaurantHub.API --urls http://0.0.0.0:${PORT:-8080}' \
+            --output none
+
+          settings=$(az webapp config appsettings list \
+            --resource-group "$resource_group" \
+            --name "$AZURE_WEBAPP_NAME" \
+            --query '[].name' \
+            --output tsv)
+          missing=()
+          for name in ConnectionStrings__DefaultConnection Jwt__Key Jwt__Issuer Jwt__Audience; do
+            if ! grep -Fxq "$name" <<< "$settings"; then
+              missing+=("$name")
+            fi
+          done
+          if (( ${#missing[@]} > 0 )); then
+            printf '::error::Missing required App Service settings: %s\n' "${missing[*]}"
+            echo 'Set these values in Azure App Service Configuration; do not add credentials to GitHub.'
+            exit 1
+          fi
       - uses: azure/webapps-deploy@v3
         id: publish
         with:
