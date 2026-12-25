@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="RestaurantHub.API/RestaurantHub.API.csproj" />
+  <Project Path="RestaurantHub.Application/RestaurantHub.Application.csproj" />
+  <Project Path="RestaurantHub.Domain/RestaurantHub.Domain.csproj" />
+  <Project Path="RestaurantHub.Infrastructure/RestaurantHub.Infrastructure.csproj" />
+</Solution>

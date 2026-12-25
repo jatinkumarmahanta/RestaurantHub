@@ -1,0 +1,9 @@
+namespace RestaurantHub.Application.DTOs;
+
+public class CreateRestaurantRequest
+{
+    public string Name { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public string Address { get; set; } = string.Empty;
+    public string? PhoneNumber { get; set; }
+}

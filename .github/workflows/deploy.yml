@@ -1,0 +1,91 @@
+name: RestaurantHub
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: RestaurantHub.Client/package-lock.json
+      - name: Check and build React
+        working-directory: RestaurantHub.Client
+        run: |
+          npm ci
+          npm run lint
+          npm test
+          npm run build
+      - name: Publish Linux application
+        run: |
+          dotnet publish RestaurantHub.API -c Release -r linux-x64 --self-contained true -o artifacts/site
+          mkdir -p artifacts/site/wwwroot
+          cp -R RestaurantHub.Client/dist/. artifacts/site/wwwroot/
+          test ! -f artifacts/site/appsettings.Development.json
+          echo "$GITHUB_SHA" > artifacts/site/wwwroot/revision.txt
+          cd artifacts/site
+          zip -qr ../site.zip .
+      - name: Verify migrations, API and React routing on disposable SQL Server
+        run: bash deploy/smoke.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: restaurant-linux
+          path: artifacts/site.zip
+          retention-days: 7
+          if-no-files-found: error
+
+  deploy:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    environment: production
+    concurrency:
+      group: restaurant-production
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: restaurant-linux
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/webapps-deploy@v3
+        id: publish
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          package: site.zip
+      - name: Confirm deployed revision and database connectivity
+        env:
+          SITE: ${{ steps.publish.outputs.webapp-url }}
+        run: |
+          set -eu
+          [[ "$SITE" == https://* ]]
+          for attempt in {1..40}; do
+            if [[ "$(curl -fsS --max-time 10 "$SITE/revision.txt")" == "$GITHUB_SHA" ]] &&
+               curl -fsS --max-time 10 "$SITE/health/ready" | grep -q '"ready"' &&
+               curl -fsS --max-time 10 "$SITE/login" | grep -q 'id="root"'; then
+              echo "Verified $SITE" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 8
+          done
+          exit 1

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 610 460">
+<defs>
+ <radialGradient id="rim"><stop offset=".75" stop-color="#e3cda4"/><stop offset=".84" stop-color="#fff4d9"/><stop offset="1" stop-color="#f7e6c7"/></radialGradient>
+ <g id="leaf"><path fill="#77a941" d="M0 0Q-44-7-51-62Q7-55 0 0"/><path fill="#428238" d="M0 0Q-40-21-51-62Z"/><path d="M4 7L-39-48" stroke="#d2df83" stroke-width="2"/></g>
+ <g id="tomato"><circle r="22" fill="#b8301e"/><circle r="19" fill="#f6552c"/><path d="M-12-6Q-10-14 0-14" stroke="#ffa26a" stroke-width="4" stroke-linecap="round" fill="none"/></g>
+ <g id="strand" fill="none" stroke-linecap="round"><path id="line" d="M-120 38Q-154-50-61-92C56-147 141-48 106 37S-88 155-104 62Q-127-30-37-59C47-87 96-26 68 38S-61 91-68 29Q-75-43 5-35T11 32Q-48 39-26 1" stroke="#cf6322" stroke-width="17"/><use href="#line" style="stroke:inherit" /><path d="M-120 38Q-154-50-61-92C56-147 141-48 106 37S-88 155-104 62Q-127-30-37-59C47-87 96-26 68 38S-61 91-68 29Q-75-43 5-35T11 32Q-48 39-26 1" stroke="#ffca60" stroke-width="10"/></g>
+</defs>
+<g transform="translate(366 229) rotate(-17)">
+<circle cy="17" r="217" fill="#09271f" opacity=".55"/>
+<circle r="217" fill="url(#rim)"/><circle r="205" stroke="#315844" stroke-width="3" fill="none"/>
+<circle r="161" fill="#cc5126"/><circle r="151" fill="#ee7727"/>
+<use href="#strand" transform="rotate(78) scale(1.08)"/><use href="#strand" transform="rotate(26)"/><use href="#strand" transform="rotate(-20) scale(.88)"/>
+<use href="#tomato" x="-83" y="-88"/><use href="#tomato" x="110" y="-49"/><use href="#tomato" x="-99" y="59"/><use href="#tomato" x="37" y="113"/>
+<use href="#leaf"/><use href="#leaf" transform="rotate(103) scale(.9)"/><use href="#leaf" transform="rotate(227) scale(.78)"/>
+<path stroke="#fff5c7" stroke-width="6" d="M-40-115l20 8M-85-25l12 20M74-40l-15-10M53 67l14-12M-43 78l-18 7M48-110l15 8M-132 16l8-13M114 26l-5 18"/>
+</g>
+<use href="#leaf" transform="translate(115 131) rotate(30) scale(.83)"/><use href="#leaf" transform="translate(112 126) rotate(-32) scale(.64)"/>
+<use href="#tomato" x="108" y="340"/><use href="#tomato" x="142" y="377"/>
+</svg>
