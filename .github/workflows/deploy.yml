@@ -90,9 +90,23 @@ jobs:
       - name: Configure App Service startup and verify settings
         env:
           AZURE_WEBAPP_NAME: ${{ vars.AZURE_WEBAPP_NAME }}
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
         run: |
           set -euo pipefail
-          resource_group="${AZURE_WEBAPP_NAME}-rg"
+          resource_group="${AZURE_RESOURCE_GROUP:-}"
+          if [[ -z "$resource_group" ]]; then
+            resource_group=$(az webapp list \
+              --query "[?name=='$AZURE_WEBAPP_NAME'].resourceGroup | [0]" \
+              --output tsv)
+          fi
+          if [[ -z "$resource_group" ]]; then
+            printf '::error::Azure Web App %s was not found in subscription %s.\n' \
+              "$AZURE_WEBAPP_NAME" \
+              "$(az account show --query name --output tsv)"
+            echo 'Provision the app or set AZURE_RESOURCE_GROUP in the production GitHub Environment.'
+            exit 1
+          fi
+          echo "Using Azure resource group: $resource_group"
           az webapp config set \
             --resource-group "$resource_group" \
             --name "$AZURE_WEBAPP_NAME" \

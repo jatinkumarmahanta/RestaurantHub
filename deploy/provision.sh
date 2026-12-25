@@ -68,12 +68,13 @@ principal=$(az identity show -g "$group" -n "$APP-actions" --query principalId -
 az role assignment create --assignee-object-id "$principal" --assignee-principal-type ServicePrincipal --role 'Website Contributor' --scope "$scope" -o none
 az identity federated-credential create -g "$group" --identity-name "$APP-actions" -n github --issuer https://token.actions.githubusercontent.com --subject "repo:$REPO:environment:production" --audiences api://AzureADTokenExchange -o none
 gh api -X PUT "repos/$REPO/environments/production" --silent
-for key in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID AZURE_WEBAPP_NAME; do
+for key in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID AZURE_WEBAPP_NAME AZURE_RESOURCE_GROUP; do
   case "$key" in
     AZURE_CLIENT_ID) value=$client ;;
     AZURE_TENANT_ID) value=$tenant ;;
     AZURE_SUBSCRIPTION_ID) value=$SUBSCRIPTION ;;
     AZURE_WEBAPP_NAME) value=$APP ;;
+    AZURE_RESOURCE_GROUP) value=$group ;;
   esac
   gh variable set "$key" --repo "$REPO" --env production --body "$value"
 done
