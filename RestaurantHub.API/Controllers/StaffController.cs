@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using RestaurantHub.Application.DTOs;
 using RestaurantHub.Application.Interfaces;
 using RestaurantHub.Domain.Enums;
@@ -13,12 +14,10 @@ using RestaurantHub.Infrastructure.Persistence;
 namespace RestaurantHub.API.Controllers;
 
 [ApiController]
-public class StaffController(RestaurantDbContext db, UserManager<ApplicationUser> users,
-    IRestaurantService restaurants, IChefAssignmentService chefs) : ControllerBase
+public class StaffController(RestaurantDbContext db, IServiceScopeFactory scopes) : ControllerBase
 {
     public record Onboarding(CreateRestaurantRequest Restaurant, RegisterRequest Manager);
     public record Assignment([Required] string ChefId);
-
     private string ManagerId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
     [Authorize(Roles = "PlatformAdmin")]
@@ -28,39 +27,79 @@ public class StaffController(RestaurantDbContext db, UserManager<ApplicationUser
         if (string.IsNullOrWhiteSpace(request.Restaurant.Name) ||
             string.IsNullOrWhiteSpace(request.Restaurant.Address))
             return BadRequest(new { message = "Enter the restaurant name and address." });
-        await using var transaction = await db.Database.BeginTransactionAsync();
-        var manager = await CreateStaff(request.Manager, "Manager");
-        if (manager == null) return ValidationProblem(ModelState);
-        var restaurant = await restaurants.CreateAsync(request.Restaurant, manager.Id);
-        await transaction.CommitAsync();
-        return Ok(restaurant);
+
+        return await CreateWithAccount(request.Manager, "Manager", null,
+            async (services, manager) =>
+            {
+                var restaurants = services.GetRequiredService<IRestaurantService>();
+                return Ok(await restaurants.CreateAsync(request.Restaurant, manager.Id));
+            });
     }
 
     [Authorize(Roles = "Manager")]
     [HttpPost("api/manager/restaurants/{id:int}/chefs")]
     public async Task<IActionResult> AddChef(int id, RegisterRequest request)
     {
-        if (!await db.Restaurants.AnyAsync(r => r.Id == id && r.ManagerId == ManagerId))
-            return NotFound();
-        await using var transaction = await db.Database.BeginTransactionAsync();
-        var chef = await CreateStaff(request, "Chef");
-        if (chef == null) return ValidationProblem(ModelState);
-        var assignment = await chefs.AssignChefAsync(id, ManagerId, chef.Id);
-        if (assignment == null) return NotFound();
-        await transaction.CommitAsync();
-        return Ok(assignment);
+        var managerId = ManagerId;
+        return await CreateWithAccount(request, "Chef", id,
+            async (services, chef) =>
+            {
+                var chefs = services.GetRequiredService<IChefAssignmentService>();
+                var assignment = await chefs.AssignChefAsync(id, managerId, chef.Id);
+                if (assignment == null) return NotFound();
+                return Ok(assignment);
+            });
     }
 
-    private async Task<ApplicationUser?> CreateStaff(RegisterRequest request, string role)
+    private async Task<IActionResult> CreateWithAccount(RegisterRequest request, string role,
+        int? restaurantId, Func<IServiceProvider, ApplicationUser, Task<IActionResult>> finish)
     {
-        var user = new ApplicationUser { FullName = request.FullName.Trim(),
-            UserName = request.Email, Email = request.Email, IsActive = true,
-            CreatedAtUtc = DateTime.UtcNow };
-        var result = await users.CreateAsync(user, request.Password);
-        if (result.Succeeded) result = await users.AddToRoleAsync(user, role);
-        if (result.Succeeded) return user;
-        foreach (var error in result.Errors) ModelState.AddModelError("account", error.Description);
-        return null;
+        var requestToken = HttpContext.RequestAborted;
+        string? pendingId = null;
+        IActionResult? pendingResponse = null;
+        var strategy = db.Database.CreateExecutionStrategy();
+
+        return await strategy.ExecuteAsync(async cancellationToken =>
+        {
+            // All Identity and business services share this attempt's scoped context.
+            await using var scope = scopes.CreateAsyncScope();
+            var services = scope.ServiceProvider;
+            var attempt = services.GetRequiredService<RestaurantDbContext>();
+            var users = services.GetRequiredService<UserManager<ApplicationUser>>();
+
+            // A lost commit acknowledgement can leave a successful transaction.
+            // Check the exact new account, never infer success from email alone.
+            if (pendingId != null && pendingResponse != null &&
+                await attempt.Users.AsNoTracking().AnyAsync(u => u.Id == pendingId, cancellationToken))
+                return pendingResponse;
+
+            await using var transaction = await attempt.Database.BeginTransactionAsync(cancellationToken);
+            if (restaurantId is int id &&
+                !await attempt.Restaurants.AnyAsync(r => r.Id == id && r.ManagerId == ManagerId, cancellationToken))
+                return NotFound();
+
+            var user = new ApplicationUser
+            {
+                FullName = request.FullName.Trim(),
+                UserName = request.Email, Email = request.Email,
+                IsActive = true, CreatedAtUtc = DateTime.UtcNow
+            };
+            var result = await users.CreateAsync(user, request.Password);
+            if (result.Succeeded) result = await users.AddToRoleAsync(user, role);
+            if (!result.Succeeded)
+            {
+                foreach (var error in result.Errors)
+                    ModelState.AddModelError("account", error.Description);
+                return ValidationProblem(ModelState);
+            }
+
+            var response = await finish(services, user);
+            if (response is not OkObjectResult) return response;
+            pendingId = user.Id;
+            pendingResponse = response;
+            await transaction.CommitAsync(cancellationToken);
+            return response;
+        }, requestToken);
     }
 
     [Authorize(Roles = "Manager")]

@@ -42,18 +42,25 @@ export function useData<T>(path: string, interval = 0) {
   const [version, bump] = useState(0);
   useEffect(() => {
     let active = true;
+    let pending = false;
     async function read() {
+      if (pending || (interval && document.hidden)) return;
+      pending = true;
       try {
         const data = await api<T>(path);
         if (active) set({ path, data });
       } catch (e) {
         if (active) set({ path, error: (e as Error).message });
+      } finally {
+        pending = false;
       }
     }
     if (path) void read();
     const timer = interval && setInterval(read, interval);
+    if (interval && path) document.addEventListener("visibilitychange", read);
     return () => {
       active = false;
+      document.removeEventListener("visibilitychange", read);
       clearInterval(timer);
     };
   }, [path, version, interval]);

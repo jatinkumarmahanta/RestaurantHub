@@ -56,8 +56,26 @@ var connectionString =
     ?? throw new InvalidOperationException(
         "Database connection string not found.");
 
+var sql = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connectionString);
+var azureSql = sql.DataSource.Split(',')[0].Trim().EndsWith(".database.windows.net", StringComparison.OrdinalIgnoreCase);
+if (azureSql)
+{
+    if (string.IsNullOrWhiteSpace(sql.InitialCatalog) || sql.InitialCatalog.Equals("master", StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException("Set Database in ConnectionStrings__DefaultConnection to the RestaurantHub application database.");
+    sql.PersistSecurityInfo = false;
+    sql.MinPoolSize = 0;
+    connectionString = sql.ConnectionString;
+}
 builder.Services.AddDbContext<RestaurantDbContext>(options =>
-    options.UseSqlServer(connectionString));
+    options.UseSqlServer(connectionString, sql =>
+    {
+        sql.EnableRetryOnFailure(
+            maxRetryCount: 6,
+            maxRetryDelay: TimeSpan.FromSeconds(15),
+            errorNumbersToAdd: new[] { 40613 });
+
+        sql.CommandTimeout(60);
+    }));
 
 // Register application services
 builder.Services.AddScoped<IRestaurantService, RestaurantService>();
@@ -137,46 +155,51 @@ builder.Services
     });
 
 var app = builder.Build();
-// Seed application roles
-using (var scope = app.Services.CreateScope())
+async Task InitializeDatabaseAsync()
 {
-    if (builder.Configuration.GetValue<bool>("Database:ApplyMigrations"))
+    // Seed application roles
+    using (var scope = app.Services.CreateScope())
     {
-        var database = scope.ServiceProvider.GetRequiredService<RestaurantDbContext>();
-        await database.Database.MigrateAsync();
-    }
-
-    var roleManager = scope.ServiceProvider
-        .GetRequiredService<RoleManager<IdentityRole>>();
-
-    string[] roles =
-    {
-        "Customer",
-        "Manager",
-        "Chef",
-        "PlatformAdmin"
-    };
-
-    foreach (var role in roles)
-    {
-        if (!await roleManager.RoleExistsAsync(role))
+        if (builder.Configuration.GetValue<bool>("Database:ApplyMigrations"))
         {
-            var result = await roleManager.CreateAsync(
-                new IdentityRole(role));
+            var database = scope.ServiceProvider.GetRequiredService<RestaurantDbContext>();
+            await database.Database.MigrateAsync();
+        }
 
-            if (!result.Succeeded)
+        var roleManager = scope.ServiceProvider
+            .GetRequiredService<RoleManager<IdentityRole>>();
+
+        string[] roles =
+        {
+            "Customer",
+            "Manager",
+            "Chef",
+            "PlatformAdmin"
+        };
+
+        foreach (var role in roles)
+        {
+            if (!await roleManager.RoleExistsAsync(role))
             {
-                throw new Exception(
-                    $"Failed to create role {role}: " +
-                    string.Join(", ", result.Errors.Select(e => e.Description)));
+                var result = await roleManager.CreateAsync(
+                    new IdentityRole(role));
+
+                if (!result.Succeeded)
+                {
+                    throw new Exception(
+                        $"Failed to create role {role}: " +
+                        string.Join(", ", result.Errors.Select(e => e.Description)));
+                }
             }
         }
     }
+    if (!args.Contains("--create-admin"))
+        await IdentitySeeder.SeedAdminAsync(app.Services, builder.Configuration);
 }
-
 
 if (args.Contains("--create-admin"))
 {
+    await InitializeDatabaseAsync();
     Console.Write("New admin email: ");
     var email = Console.ReadLine()?.Trim();
     if (string.IsNullOrWhiteSpace(email)) throw new ArgumentException("Email is required.");
@@ -195,8 +218,56 @@ if (args.Contains("--create-admin"))
     await IdentitySeeder.SeedAdminAsync(app.Services, builder.Configuration);
     return;
 }
-await IdentitySeeder.SeedAdminAsync(app.Services, builder.Configuration);
 
+if (!azureSql)
+{
+    await InitializeDatabaseAsync();
+}
+else
+{
+    // Serve static files immediately. Share one initialization across concurrent API requests.
+    var gate = new SemaphoreSlim(1, 1);
+    var initialized = false;
+    var retryAfter = DateTimeOffset.MinValue;
+    app.Use(async (context, next) =>
+    {
+        var path = context.Request.Path;
+        if (!Volatile.Read(ref initialized) &&
+            (path.StartsWithSegments("/api") || path.StartsWithSegments("/hubs") || path == "/health/ready"))
+        {
+            await gate.WaitAsync(context.RequestAborted);
+            try
+            {
+                if (!initialized && DateTimeOffset.UtcNow >= retryAfter)
+                {
+                    try
+                    {
+                        await InitializeDatabaseAsync();
+                        Volatile.Write(ref initialized, true);
+                    }
+                    catch (Exception ex)
+                    {
+                        app.Logger.LogError(ex, "Database initialization failed. A later request can retry.");
+                        retryAfter = DateTimeOffset.UtcNow.AddSeconds(30);
+                    }
+                }
+                if (!initialized)
+                {
+                    context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                    context.Response.Headers.RetryAfter = "30";
+                    await context.Response.WriteAsJsonAsync(new { message = "Database unavailable. Please try again in 30 seconds." });
+                    return;
+                }
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+        await next();
+    });
+}
+app.MapGet("/health/live", () => Results.Ok(new { status = "live" }));
 // Configure Swagger
 if (app.Environment.IsDevelopment())
 {
