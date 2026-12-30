@@ -1,5 +1,6 @@
 
-const API_BASE_URL = "https://localhost:7056/api/Auth";
+import { apiBase } from "./api";
+const API_BASE_URL = apiBase + "/Auth";
 
 export interface RegisterRequest {
   fullName: string;

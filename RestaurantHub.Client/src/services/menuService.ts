@@ -1,4 +1,4 @@
-const API_BASE_URL = "https://localhost:7056/api";
+import { apiBase as API_BASE_URL } from "./api";
 
 export interface MenuItem {
   id: number;

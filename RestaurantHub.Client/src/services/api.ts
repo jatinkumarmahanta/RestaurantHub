@@ -1,4 +1,5 @@
 ﻿import { useState, useEffect } from "react";
+export const apiBase = (import.meta.env.VITE_API_URL || "/api").replace(/\/+$/, "");
 export async function api<T = unknown>(
   path: string,
   method = "GET",
@@ -7,7 +8,7 @@ export async function api<T = unknown>(
   const token = localStorage.getItem("accessToken");
   const auth = token && !path.startsWith("/auth/l");
   const response = await fetch(
-    (import.meta.env.VITE_API_URL || "/api") + path,
+    apiBase + path,
     {
       method,
       headers: {
