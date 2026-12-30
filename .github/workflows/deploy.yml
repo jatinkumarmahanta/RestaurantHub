@@ -29,6 +29,8 @@ jobs:
           npm run lint
           npm test
           npm run build
+      - name: Test API middleware
+        run: dotnet test RestaurantHub.API.Tests -c Release
       - name: Publish Linux application
         run: |
           dotnet publish RestaurantHub.API -c Release -r linux-x64 --self-contained true -o artifacts/site

@@ -10,6 +10,7 @@ using RestaurantHub.Infrastructure.Services;
 using System.Security.Claims;
 using RestaurantHub.API.Data;
 using RestaurantHub.API.Hubs;
+using RestaurantHub.API.Middleware;
 using RestaurantHub.API.Services;
 using System.Text;
 
@@ -155,6 +156,7 @@ builder.Services
     });
 
 var app = builder.Build();
+app.UseMiddleware<ErrorHandlingMiddleware>();
 async Task InitializeDatabaseAsync()
 {
     // Seed application roles
