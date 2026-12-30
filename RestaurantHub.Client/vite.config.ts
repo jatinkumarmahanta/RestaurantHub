@@ -5,8 +5,8 @@ export default defineConfig({
   server: {
     proxy: {
       "/api": {
-        target: "https://localhost:7056",
-        secure: false,
+        // Both API launch profiles listen on this loopback port.
+        target: "http://localhost:5071",
         changeOrigin: true,
       },
     },

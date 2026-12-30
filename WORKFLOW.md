@@ -12,9 +12,9 @@ Create the first platform administrator in an interactive terminal.
 
 Enter an unused email and a password with at least eight characters including uppercase, lowercase, a digit and a symbol. Input is hidden. The command exits after setup. Existing customer accounts cannot be promoted through this command. Public registration creates customers only.
 
-Stop any older API instance in Visual Studio. Start the updated API with the https profile in Visual Studio or run this command.
+Start one API instance with either the http or https profile in Visual Studio, or run this command. Both profiles listen on http://localhost:5071, which Vite uses for local /api requests.
 
-    dotnet run --project RestaurantHub.API --launch-profile https
+    dotnet run --project RestaurantHub.API --launch-profile http
 
 In another terminal start the client.
 

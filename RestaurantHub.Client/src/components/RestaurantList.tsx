@@ -1,6 +1,7 @@
 
 import { useEffect, useState } from "react";
 import RestaurantCard from "./RestaurantCard";
+import { apiBase } from "../services/api";
 
 interface Restaurant {
   id: number;
@@ -27,7 +28,7 @@ function RestaurantList({ searchTerm }: RestaurantListProps) {
     const fetchRestaurants = async () => {
       try {
         const response = await fetch(
-          "https://localhost:7056/api/Restaurants"
+          apiBase + "/Restaurants"
         );
 
         if (!response.ok) {
