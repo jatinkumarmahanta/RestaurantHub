@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="RestaurantHub.API.Tests/RestaurantHub.API.Tests.csproj" />
   <Project Path="RestaurantHub.API/RestaurantHub.API.csproj" />
   <Project Path="RestaurantHub.Application/RestaurantHub.Application.csproj" />
   <Project Path="RestaurantHub.Domain/RestaurantHub.Domain.csproj" />
